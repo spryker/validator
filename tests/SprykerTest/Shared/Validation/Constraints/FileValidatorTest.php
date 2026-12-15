@@ -66,6 +66,8 @@ class FileValidatorTest extends ConstraintValidatorTestCase
      */
     protected const TEST_FILE_NAME = 'file-validator-test.txt';
 
+    protected const string PARAMETER_FILE = '{{ file }}';
+
     /**
      * @var string
      */
@@ -90,18 +92,19 @@ class FileValidatorTest extends ConstraintValidatorTestCase
         // Arrange
         $uploadedFile = $this->createUploadedFile(static::MIME_TYPE_PLAIN);
         $fileConstraint = $this->createFileConstraint([static::MIME_TYPE_PNG]);
-        $violation = $this->buildViolation(static::ERROR_MIME_TYPES_MESSAGE)->setParameters([
-            '{{ file }}' => sprintf('"%s"', $this->filePath),
-            '{{ type }}' => sprintf('"%s"', static::MIME_TYPE_PLAIN),
-            '{{ types }}' => sprintf('"%s"', static::MIME_TYPE_PNG),
-            '{{ name }}' => sprintf('"%s"', $uploadedFile->getClientOriginalName()),
-        ])->setCode(File::INVALID_MIME_TYPE_ERROR);
 
         // Act
         $this->validator->validate($uploadedFile, $fileConstraint);
 
         // Assert
-        $violation->assertRaised();
+        $fileParameter = $this->getRaisedFileParameter();
+        $this->assertContains($fileParameter, $this->getSupportedFileParameters($uploadedFile));
+        $this->buildViolation(static::ERROR_MIME_TYPES_MESSAGE)->setParameters([
+            static::PARAMETER_FILE => $fileParameter,
+            '{{ type }}' => sprintf('"%s"', static::MIME_TYPE_PLAIN),
+            '{{ types }}' => sprintf('"%s"', static::MIME_TYPE_PNG),
+            '{{ name }}' => sprintf('"%s"', $uploadedFile->getClientOriginalName()),
+        ])->setCode(File::INVALID_MIME_TYPE_ERROR)->assertRaised();
     }
 
     public function testShouldReturnSuccessWhenMimeTypeIsAllowed(): void
@@ -122,18 +125,19 @@ class FileValidatorTest extends ConstraintValidatorTestCase
         // Arrange
         $uploadedFile = $this->createUploadedFile(static::MIME_TYPE_PLAIN);
         $fileConstraint = $this->createFileConstraint([], [static::EXTENSION_PNG]);
-        $violation = $this->buildViolation(static::ERROR_EXTENSIONS_MESSAGE)->setParameters([
-            '{{ file }}' => sprintf('"%s"', $this->filePath),
-            '{{ extension }}' => sprintf('"%s"', static::EXTENSION_TXT),
-            '{{ extensions }}' => sprintf('"%s"', static::EXTENSION_PNG),
-            '{{ name }}' => sprintf('"%s"', $uploadedFile->getClientOriginalName()),
-        ])->setCode(File::INVALID_EXTENSION_ERROR);
 
         // Act
         $this->validator->validate($uploadedFile, $fileConstraint);
 
         // Assert
-        $violation->assertRaised();
+        $fileParameter = $this->getRaisedFileParameter();
+        $this->assertContains($fileParameter, $this->getSupportedFileParameters($uploadedFile));
+        $this->buildViolation(static::ERROR_EXTENSIONS_MESSAGE)->setParameters([
+            static::PARAMETER_FILE => $fileParameter,
+            '{{ extension }}' => sprintf('"%s"', static::EXTENSION_TXT),
+            '{{ extensions }}' => sprintf('"%s"', static::EXTENSION_PNG),
+            '{{ name }}' => sprintf('"%s"', $uploadedFile->getClientOriginalName()),
+        ])->setCode(File::INVALID_EXTENSION_ERROR)->assertRaised();
     }
 
     public function testShouldReturnSuccessWhenExtensionIsAllowed(): void
@@ -198,6 +202,30 @@ class FileValidatorTest extends ConstraintValidatorTestCase
             'isEmptyTypesValidationEnabled' => $isEmptyTypesValidationEnabled,
             'emptyTypesMessage' => static::ERROR_EMPTY_TYPE_MESSAGE,
         ]);
+    }
+
+    protected function getRaisedFileParameter(): ?string
+    {
+        $violations = $this->context->getViolations();
+
+        if ($violations->count() === 0) {
+            return null;
+        }
+
+        return $violations->get(0)->getParameters()[static::PARAMETER_FILE] ?? null;
+    }
+
+    /**
+     * symfony/validator 7.4.26 and later name an uploaded file by its client name, earlier versions by its path on disk.
+     *
+     * @return list<string>
+     */
+    protected function getSupportedFileParameters(UploadedFile $uploadedFile): array
+    {
+        return [
+            sprintf('"%s"', $uploadedFile->getClientOriginalName()),
+            sprintf('"%s"', $uploadedFile->getPathname()),
+        ];
     }
 
     protected function createUploadedFile(string $mimeType): UploadedFile
